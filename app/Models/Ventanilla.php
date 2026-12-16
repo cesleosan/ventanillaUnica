@@ -1430,16 +1430,7 @@ class Ventanilla {
      * Estados oficiales del flujo VUT.
      */
     public function estadosProcesoPermitidos(): array {
-        return [
-            'INGRESADO',
-            'EN_PROCESO',
-            'SUBSANE',
-            'PREVENCION',
-            'AUTORIZADO',
-            'CONSTANCIA_HECHOS',
-            'ENTREGADO',
-            'CANCELADO'
-        ];
+        return array_keys($this->etiquetasEstadosProceso());
     }
 
     /**
@@ -1453,7 +1444,9 @@ class Ventanilla {
             'PREVENCION'         => 'Prevención',
             'AUTORIZADO'         => 'Autorizado',
             'CONSTANCIA_HECHOS'  => 'Constancia de hechos',
+            'NOTIFICADO'         => 'Notificado',
             'ENTREGADO'          => 'Entregado',
+            'RECHAZADO'          => 'Rechazado',
             'CANCELADO'          => 'Cancelado'
         ];
     }
@@ -1499,6 +1492,8 @@ class Ventanilla {
                 WHEN UPPER(COALESCE(s.estatus, '')) IN ('PREVENCION','PREVENIDO') THEN 'PREVENCION'
                 WHEN UPPER(COALESCE(s.estatus, '')) = 'SUBSANE' THEN 'SUBSANE'
                 WHEN UPPER(COALESCE(s.estatus, '')) = 'CONSTANCIA_HECHOS' THEN 'CONSTANCIA_HECHOS'
+                WHEN UPPER(COALESCE(s.estatus, '')) = 'NOTIFICADO' THEN 'NOTIFICADO'
+                WHEN UPPER(COALESCE(s.estatus, '')) = 'RECHAZADO' THEN 'RECHAZADO'
                 WHEN UPPER(COALESCE(s.estatus, '')) = 'CANCELADO' THEN 'CANCELADO'
                 WHEN UPPER(COALESCE(s.estatus, '')) IN ('EN_PROCESO','EN_VALIDACION','EN_REVISION') THEN 'EN_PROCESO'
                 ELSE 'INGRESADO'
@@ -1639,17 +1634,7 @@ class Ventanilla {
 
         $rows = $this->fetchAll($sql, $params);
 
-        $resumen = [
-            'TOTAL'         => 0,
-            'INGRESADO'     => 0,
-            'EN_PROCESO'    => 0,
-            'SUBSANE'       => 0,
-            'PREVENCION'    => 0,
-            'AUTORIZADO'    => 0,
-            'CONSTANCIA_HECHOS' => 0,
-            'ENTREGADO'     => 0,
-            'CANCELADO'     => 0
-        ];
+        $resumen = ['TOTAL' => 0] + array_fill_keys($this->estadosProcesoPermitidos(), 0);
 
         foreach ($rows as $row) {
             $estado = strtoupper((string)($row['estado'] ?? 'INGRESADO'));
@@ -1768,9 +1753,14 @@ class Ventanilla {
             ];
         }
 
-        $estadoAnterior = $this->columnExists('solicitudes', 'estado_proceso')
-            ? (string)($actual['estado_proceso'] ?? 'INGRESADO')
-            : (string)($actual['estatus'] ?? 'INGRESADO');
+        if (!$this->columnExists('solicitudes', 'estado_proceso')) {
+            return [
+                'success' => false,
+                'error' => 'Falta la columna solicitudes.estado_proceso en la base de VUT.'
+            ];
+        }
+
+        $estadoAnterior = (string)($actual['estado_proceso'] ?? 'INGRESADO');
 
         $requiereFirmaRecibido = ($estadoNuevo === 'AUTORIZADO');
         $firmaImagen = '';
@@ -1807,6 +1797,13 @@ class Ventanilla {
                     'error' => 'Captura el nombre de quien recibe la autorización.'
                 ];
             }
+
+            if ($firmaNuevaValida && !$this->columnExists('solicitudes', 'firma_recibido')) {
+                return [
+                    'success' => false,
+                    'error' => 'Falta la columna solicitudes.firma_recibido. Ejecuta la actualización SQL de VUT.'
+                ];
+            }
         }
 
         try {
@@ -1817,13 +1814,8 @@ class Ventanilla {
                 $ownTransaction = false;
             }
 
-            $sets = [];
-            $params = [];
-
-            if ($this->columnExists('solicitudes', 'estado_proceso')) {
-                $sets[] = 'estado_proceso = ?';
-                $params[] = $estadoNuevo;
-            }
+            $sets = ['estado_proceso = ?'];
+            $params = [$estadoNuevo];
 
             if ($this->columnExists('solicitudes', 'etapa_actual')) {
                 $sets[] = 'etapa_actual = ?';
@@ -1835,19 +1827,12 @@ class Ventanilla {
                 $params[] = $observaciones;
             }
 
-            if ($estadoNuevo === 'CANCELADO' && $this->columnExists('solicitudes', 'motivo_rechazo')) {
+            if (in_array($estadoNuevo, ['CANCELADO', 'RECHAZADO'], true) && $this->columnExists('solicitudes', 'motivo_rechazo')) {
                 $sets[] = 'motivo_rechazo = ?';
                 $params[] = $observaciones;
             }
 
             if ($requiereFirmaRecibido && preg_match('/^data:image\/(png|jpeg|jpg);base64,/i', $firmaImagen) === 1) {
-                if (!$this->columnExists('solicitudes', 'firma_recibido')) {
-                    return [
-                        'success' => false,
-                        'error' => 'Falta ejecutar el ALTER TABLE para guardar la firma de recibido.'
-                    ];
-                }
-
                 $sets[] = 'firma_recibido = ?';
                 $params[] = $firmaImagen;
 
@@ -1871,31 +1856,23 @@ class Ventanilla {
                 $sets[] = 'fecha_estado = NOW()';
             }
 
-            if (in_array($estadoNuevo, ['AUTORIZADO', 'ENTREGADO', 'CANCELADO'], true) && $this->columnExists('solicitudes', 'fecha_resolucion')) {
+            if (in_array($estadoNuevo, ['AUTORIZADO', 'ENTREGADO', 'CANCELADO', 'RECHAZADO'], true) && $this->columnExists('solicitudes', 'fecha_resolucion')) {
                 $sets[] = 'fecha_resolucion = NOW()';
             }
 
             if ($this->columnExists('solicitudes', 'estatus')) {
-                $sets[] = 'estatus = ?';
-                $estatusMap = [
-                    'INGRESADO' => 'ingresado',
-                    'EN_PROCESO' => 'en_proceso',
-                    'SUBSANE' => 'subsane',
-                    'PREVENCION' => 'prevencion',
-                    'AUTORIZADO' => 'autorizado',
-                    'CONSTANCIA_HECHOS' => 'constancia_hechos',
-                    'ENTREGADO' => 'entregado',
-                    'CANCELADO' => 'cancelado'
-                ];
-                $params[] = $estatusMap[$estadoNuevo] ?? strtolower($estadoNuevo);
+                // estatus es el ciclo interno de captura. El seguimiento vive en estado_proceso.
+                if ($estadoNuevo === 'CANCELADO') {
+                    $sets[] = "estatus = 'cancelado'";
+                } else {
+                    $sets[] = "estatus = CASE WHEN estatus = 'cancelado' THEN 'finalizado' ELSE estatus END";
+                }
             }
 
-            if (!empty($sets)) {
-                $params[] = $idSolicitud;
-                $sql = 'UPDATE solicitudes SET ' . implode(', ', $sets) . ' WHERE id_solicitud = ?';
-                $stmt = $this->db->prepare($sql);
-                $stmt->execute($params);
-            }
+            $params[] = $idSolicitud;
+            $sql = 'UPDATE solicitudes SET ' . implode(', ', $sets) . ' WHERE id_solicitud = ?';
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute($params);
 
             if ($this->tableExists('historial_solicitud_estados')) {
                 $obsHistorial = $this->limpiar($observaciones);

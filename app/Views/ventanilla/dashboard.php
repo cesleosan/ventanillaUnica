@@ -21,6 +21,8 @@ $estados = $data['estados'] ?? [
     'EN_PROCESO' => 'En proceso',
     'SUBSANE' => 'Subsane',
     'ENTREGADO' => 'Entregado',
+    'NOTIFICADO' => 'Notificado',
+    'RECHAZADO' => 'Rechazado',
     'CONSTANCIA_HECHOS' => 'Constancia de hechos',
     'AUTORIZADO' => 'Autorizado',
     'PREVENCION' => 'Prevención',
@@ -505,6 +507,8 @@ $puedeEditar = !empty($data['puede_editar']);
     .estado-PREVENCION { background:#ffedd5; color:#9a3412; }
     .estado-AUTORIZADO { background:#dcfce7; color:#166534; }
     .estado-CONSTANCIA_HECHOS { background:#ede9fe; color:#6d28d9; }
+    .estado-NOTIFICADO { background:#dbeafe; color:#1d4ed8; }
+    .estado-RECHAZADO { background:#fee2e2; color:#991b1b; }
     .estado-ENTREGADO { background:#ccfbf1; color:#0f766e; }
     .estado-CANCELADO { background:#f3f4f6; color:#6b7280; }
 
@@ -1451,7 +1455,7 @@ $puedeEditar = !empty($data['puede_editar']);
         const puedeAprobar = window.VUT_DASHBOARD.puedeAprobar;
 
         const estados = Object.entries(window.VUT_DASHBOARD.estados)
-            .filter(([key]) => puedeAprobar || !['AUTORIZADO', 'ENTREGADO', 'CANCELADO'].includes(key));
+            .filter(([key]) => puedeAprobar || !['AUTORIZADO', 'ENTREGADO', 'CANCELADO', 'RECHAZADO'].includes(key));
 
         const options = estados.map(([key, label]) => `
             <option value="${vutDashEsc(key)}" ${key === estadoActual ? 'selected' : ''}>

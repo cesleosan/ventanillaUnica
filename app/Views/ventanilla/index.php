@@ -1074,11 +1074,14 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
             </div>
         </div>
 
-        <div class="h-px bg-gray-100 my-8"></div>
-
+    </div>
+`,
+'domicilio_predio': `
+    <div id="vut-domicilio-predio" class="animate-fade-in border-t border-gray-100 pt-5 mb-6">
+        <h4 class="mb-4 text-sm font-black uppercase tracking-wider text-tlalpan-vino">Domicilio del predio</h4>
         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-4">
             <div class="md:col-span-3">
-                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* Del.:</label>
+                <label for="predio_alcaldia" class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Alcaldía / Demarcación</label>
                 <select id="predio_alcaldia" name="predio_alcaldia" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-bold border-gray-200">
                     <option value="">Seleccione...</option>
                     <option value="AZCAPOTZALCO">AZCAPOTZALCO</option>
@@ -1100,32 +1103,36 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                 </select>
             </div>
             <div class="md:col-span-6">
-                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* Colonia</label>
-                <input type="hidden" id="predio-colonia-nolista" name="predio-colonia-nombre">
-                <select id="predio_colonia" name="predio_colonia" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
+                <label for="predio_colonia" class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Colonia</label>
+                <input type="hidden" id="predio_colonia_nombre" name="predio_colonia_nombre">
+                <select id="predio_colonia" name="predio_colonia" disabled class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                     <option value="">Seleccione una colonia...</option>
                 </select>
             </div>
             <div class="md:col-span-3">
-                <label class="block text-[10px] font-black text-gray-400 mb-1 uppercase tracking-wider text-right">Col. no Listada</label>
+                <label for="predio_colonia_nolista" class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Colonia no listada</label>
                 <input id="predio_colonia_nolista" name="predio_colonia_nolista" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm bg-gray-50/50 border-gray-200">
             </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-8">
             <div class="md:col-span-3">
-                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* Calle</label>
+                <label for="predio_calle" class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Calle</label>
                 <input id="predio_calle" name="predio_calle" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
             </div>
             <div class="md:col-span-3">
-                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* Número Exterior</label>
+                <label for="predio_numero_exterior" class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Número exterior</label>
                 <input id="predio_numero_exterior" name="predio_numero_exterior" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
             </div>
             <div class="md:col-span-3">
-                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* Código Postal</label>
-                <input id="predio_codigo_postal" name="predio_codigo_postal" type="text" value="14049" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black text-center border-gray-200">
+                <label for="predio_codigo_postal" class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Código postal</label>
+                <input id="predio_codigo_postal" name="predio_codigo_postal" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black text-center border-gray-200">
             </div>
         </div>
+    </div>
+`,
+'propietario_predio': `
+    <div class="animate-fade-in">
 
         <div class="flex items-center gap-3 mb-6 p-3 bg-gray-50 rounded-xl border border-gray-100">
             <input type="checkbox" id="check_agregar_propietario" class="w-4 h-4 text-tlalpan-vino rounded focus:ring-tlalpan-vino">
@@ -1624,6 +1631,11 @@ function actualizarRequisitos() {
         tiposCaptura.push('servicios_legales');
     }
 
+    tiposCaptura.push('domicilio_predio');
+    if (tipo === 'predio') {
+        tiposCaptura.push('propietario_predio');
+    }
+
     if (btnTabCaptura) {
         btnTabCaptura.classList.remove('hidden');
         btnTabCaptura.innerText = materia === 'Mercados' && !ocultarCatalogoMercados
@@ -1637,6 +1649,15 @@ function actualizarRequisitos() {
         contenedorCaptura.innerHTML = tiposCaptura
             .map(tipoCaptura => plantillasCaptura[tipoCaptura])
             .join('');
+
+        if (tipo === 'predio') {
+            ['predio_alcaldia', 'predio_calle', 'predio_numero_exterior', 'predio_codigo_postal'].forEach(id => {
+                const campo = document.getElementById(id);
+                campo.required = true;
+                campo.labels[0].append(' *');
+            });
+            document.querySelector('label[for="predio_colonia"]').append(' *');
+        }
     }
 
     // --- 7. ACTUALIZACIÓN FINAL ---
@@ -1776,13 +1797,14 @@ function cambiarOpcionesRepresentante() {
 }
 </script>
 <script>
+let vutCargaColonias;
 window.inicializarEventos = function inicializarEventos() {
     window.dataCDMX = window.dataCDMX || {};
 
     function vincularEventosDireccion() {
         const configuraciones = [
             { alc: 'select-alcaldia', col: 'select-colonia', cp: 'cp', hidden: 'colonia_nombre' },
-            { alc: 'predio_alcaldia', col: 'predio_colonia', cp: 'predio_codigo_postal', hidden: 'predio-colonia-nolista' },
+            { alc: 'predio_alcaldia', col: 'predio_colonia', cp: 'predio_codigo_postal', hidden: 'predio_colonia_nombre' },
             { alc: 'mercado_alcaldia', col: 'mercado_colonia', cp: 'mercado_cp', hidden: 'mercado_colonia_nombre' },
             { alc: 'leg_dom_del', col: 'leg_dom_colonia', cp: 'leg_dom_cp', hidden: 'leg_colonia_nombre' },
             { alc: 'aut_dom_del', col: 'aut_dom_colonia', cp: 'aut_dom_cp', hidden: null }
@@ -1814,19 +1836,11 @@ window.inicializarEventos = function inicializarEventos() {
         });
     }
 
-    fetch('assets/data/colonias_cdmx.json')
+    vutCargaColonias ??= fetch('assets/data/colonias_cdmx.json')
         .then(res => res.json())
-        .then(data => {
-            window.dataCDMX = data;
-            vincularEventosDireccion();
-
-            document.addEventListener('click', (e) => {
-                if (e.target.closest('.tab-btn')) {
-                    setTimeout(vincularEventosDireccion, 200);
-                }
-            });
-        })
+        .then(data => { window.dataCDMX = data; })
         .catch(err => console.error("Error cargando el catálogo de colonias:", err));
+    return vutCargaColonias.then(vincularEventosDireccion);
 };
 
 function normalizarTexto(txt) {
@@ -2835,6 +2849,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function vutEsRequerido(el) {
         if (!el || !vutCampoParticipa(el)) return false;
         if (el.type === 'hidden') return false;
+        if (el.id === 'predio_colonia' && document.getElementById('predio_colonia_nolista').value.trim()) return false;
         if (el.required) return true;
 
         const label = vutGetLabel(el);
@@ -3918,6 +3933,32 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function vutRellenarDomicilioPredio(datos) {
+        const alcaldia = datos.PREDIO_ALCALDIA;
+        const colonia = datos.PREDIO_COLONIA_NOMBRE || datos.PREDIO_COLONIA;
+        const cp = datos.PREDIO_CODIGO_POSTAL || datos.PREDIO_CP;
+
+        vutSetValorCampo('predio_alcaldia', alcaldia);
+        if (colonia) {
+            const select = document.getElementById('predio_colonia');
+            const opciones = Array.from(select.options).filter(opcion =>
+                opcion.value && normalizarTexto(opcion.value) === normalizarTexto(colonia)
+            );
+            const opcion = opciones.find(item => item.dataset.cp === cp) || opciones[0];
+
+            if (opcion) {
+                select.selectedIndex = opcion.index;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            } else {
+                document.getElementById('predio_colonia_nombre').value = '';
+                if (!datos.PREDIO_COLONIA_NOLISTA) {
+                    vutSetValorCampo('predio_colonia_nolista', colonia);
+                }
+            }
+        }
+        vutSetValorCampo('predio_codigo_postal', cp);
+    }
+
     function vutRellenarBifurcacionEdit(bif) {
         if (!bif || typeof bif !== 'object') return;
 
@@ -4009,13 +4050,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (typeof window.actualizarPlantillaInteresado === 'function') window.actualizarPlantillaInteresado();
                 }
 
-                setTimeout(() => {
+                setTimeout(async () => {
+                    await window.inicializarEventos();
                     const interesado = d.interesado || {};
                     vutRellenarGrupoCampos(interesado.datos || {});
                     vutRellenarGrupoCampos(interesado.datos_dinamicos || {});
                     vutRellenarGrupoCampos(d.representante_legal || {});
                     vutRellenarGrupoCampos(d.persona_autorizada || {});
                     vutRellenarGrupoCampos(d.especificos || {});
+                    vutRellenarDomicilioPredio(d.especificos || {});
                     vutRellenarGrupoCampos(d.recibos || {});
                     vutRellenarBifurcacionEdit(d.bifurcacion || {});
                     vutRellenarRequisitosEdit(d.requisitos_validados || []);

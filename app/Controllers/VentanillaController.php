@@ -2248,12 +2248,12 @@ public function cambiarEstado() {
             throw new \Exception('Selecciona un estado válido.');
         }
 
-        $estadosFinales = ['AUTORIZADO', 'ENTREGADO', 'CANCELADO'];
+        $estadosFinales = ['AUTORIZADO', 'ENTREGADO', 'CANCELADO', 'RECHAZADO'];
         if (in_array($estadoNuevo, $estadosFinales, true) && !$this->puedeAprobarEstados()) {
             http_response_code(403);
             echo json_encode([
                 'success' => false,
-                'error' => 'No tienes permisos para autorizar, entregar o cancelar trámites.'
+                'error' => 'No tienes permisos para autorizar, entregar, cancelar o rechazar trámites.'
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             return;
         }
