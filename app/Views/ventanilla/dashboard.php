@@ -31,7 +31,6 @@ $estados = $data['estados'] ?? [
 
 $materias = $data['materias'] ?? [];
 $tramites = $data['tramites'] ?? [];
-$puedeAprobar = !empty($data['puede_aprobar']);
 $puedeEditar = !empty($data['puede_editar']);
 ?>
 
@@ -995,7 +994,6 @@ $puedeEditar = !empty($data['puede_editar']);
         loading: false,
         clientMode: false,
         estadoFiltro: '',
-        puedeAprobar: <?= $puedeAprobar ? 'true' : 'false' ?>,
         puedeEditar: <?= $puedeEditar ? 'true' : 'false' ?>,
         estados: <?= json_encode($estados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>
     };
@@ -1452,10 +1450,7 @@ $puedeEditar = !empty($data['puede_editar']);
     async function abrirCambioEstado(id, estadoActual) {
         if (!window.VUT_DASHBOARD.puedeEditar) return;
 
-        const puedeAprobar = window.VUT_DASHBOARD.puedeAprobar;
-
-        const estados = Object.entries(window.VUT_DASHBOARD.estados)
-            .filter(([key]) => puedeAprobar || !['AUTORIZADO', 'ENTREGADO', 'CANCELADO', 'RECHAZADO'].includes(key));
+        const estados = Object.entries(window.VUT_DASHBOARD.estados);
 
         const options = estados.map(([key, label]) => `
             <option value="${vutDashEsc(key)}" ${key === estadoActual ? 'selected' : ''}>

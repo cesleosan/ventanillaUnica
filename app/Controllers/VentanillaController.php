@@ -1007,7 +1007,7 @@ private function enriquecerPayloadFechasEntrega(array $payload): array {
 }
 
 /**
- * Exige y normaliza el punto geográfico seleccionado por el capturista.
+ * Normaliza el punto geográfico cuando el capturista lo proporciona.
  * Las coordenadas quedan tanto en específicos (para el detalle EAV) como en
  * una sección propia del payload principal de la solicitud.
  */
@@ -1028,8 +1028,16 @@ private function validarYNormalizarUbicacionMapa(array $payload): array {
     $latitudNormalizada = str_replace(',', '.', trim((string)$latitudRaw));
     $longitudNormalizada = str_replace(',', '.', trim((string)$longitudRaw));
 
+    if ($latitudNormalizada === '' && $longitudNormalizada === '') {
+        unset($especificos['UBICACION_LATITUD'], $especificos['ubicacion_latitud'],
+              $especificos['UBICACION_LONGITUD'], $especificos['ubicacion_longitud']);
+        $payload['especificos'] = $especificos;
+        unset($payload['ubicacion_mapa']);
+        return $payload;
+    }
+
     if ($latitudNormalizada === '' || $longitudNormalizada === '') {
-        throw new \Exception('Selecciona en el mapa la ubicación exacta del permiso.');
+        throw new \Exception('Completa la latitud y longitud o deja ambas coordenadas vacías.');
     }
 
     if (!is_numeric($latitudNormalizada) || !is_numeric($longitudNormalizada)) {
@@ -2139,7 +2147,6 @@ public function dashboard() {
             'estados' => method_exists($modelo, 'etiquetasEstadosProceso') ? $modelo->etiquetasEstadosProceso() : [],
             'materias' => method_exists($modelo, 'obtenerMateriasDashboard') ? $modelo->obtenerMateriasDashboard() : [],
             'tramites' => method_exists($modelo, 'obtenerTramitesDashboard') ? $modelo->obtenerTramitesDashboard() : [],
-            'puede_aprobar' => $this->puedeAprobarEstados(),
             'puede_editar' => $this->puedeEditarSolicitudes()
         ];
 
@@ -2248,16 +2255,6 @@ public function cambiarEstado() {
             throw new \Exception('Selecciona un estado válido.');
         }
 
-        $estadosFinales = ['AUTORIZADO', 'ENTREGADO', 'CANCELADO', 'RECHAZADO'];
-        if (in_array($estadoNuevo, $estadosFinales, true) && !$this->puedeAprobarEstados()) {
-            http_response_code(403);
-            echo json_encode([
-                'success' => false,
-                'error' => 'No tienes permisos para autorizar, entregar, cancelar o rechazar trámites.'
-            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            return;
-        }
-
         $usuarioId = isset($_SESSION['user']['id']) ? (int)$_SESSION['user']['id'] : null;
         $usuarioNombre = $_SESSION['user']['nombre']
             ?? $_SESSION['user']['name']
@@ -2336,20 +2333,6 @@ public function detalle() {
             'error' => $e->getMessage()
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
-}
-
-/**
- * Permisos básicos para estados finales.
- */
-private function puedeAprobarEstados(): bool {
-    vut_iniciar_sesion();
-
-    $rol = $_SESSION['user']['rol']
-        ?? $_SESSION['user']['role']
-        ?? $_SESSION['rol']
-        ?? '';
-
-    return in_array(strtolower((string)$rol), ['root', 'supervisor', 'admin', 'administrador'], true);
 }
 
 }

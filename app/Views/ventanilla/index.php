@@ -411,7 +411,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
             <input id="interesado_materno" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-semibold">
         </div>
         <div>
-            <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* RFC</label>
+            <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">RFC (opcional)</label>
             <input id="interesado_rfc" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black uppercase tracking-widest">
         </div>
     </div>
@@ -509,7 +509,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input type="text" id="aut_materno" name="autorizada_apellido_materno" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-semibold border-gray-200">
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* RFC</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">RFC (opcional)</label>
                     <input type="text" id="aut_rfc" name="autorizada_rfc" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black uppercase tracking-widest border-gray-200">
                 </div>
             </div>
@@ -617,7 +617,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input type="text" id="leg_materno" name="legal_materno" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-semibold border-gray-200">
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* RFC</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">RFC (opcional)</label>
                     <input type="text" id="leg_rfc" name="legal_rfc" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black uppercase tracking-widest border-gray-200">
                 </div>
             </div>
@@ -712,7 +712,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                 <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-5">
                     <div>
                         <p class="text-[10px] font-black uppercase tracking-[0.22em] text-tlalpan-vino">Ubicación geográfica del permiso</p>
-                        <h4 class="mt-1 text-lg font-black text-gray-800">Marca el punto exacto en el mapa <span class="text-red-500">*</span></h4>
+                        <h4 class="mt-1 text-lg font-black text-gray-800">Marca el punto exacto en el mapa (opcional)</h4>
                         <p class="mt-1 max-w-3xl text-xs font-semibold leading-relaxed text-gray-500">
                             Haz clic sobre el mapa o arrastra el marcador. Las coordenadas se guardarán dentro del registro de la solicitud.
                         </p>
@@ -732,16 +732,16 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
 
                 <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
                     <div class="md:col-span-4">
-                        <label for="ubicacion_latitud" class="block text-[10px] font-black text-gray-500 mb-2 uppercase tracking-wider">Latitud <span class="text-red-500">*</span></label>
-                        <input type="text" id="ubicacion_latitud" name="ubicacion_latitud" required inputmode="decimal" autocomplete="off" placeholder="Ej. 19.288500" class="input-tlalpan w-full rounded-xl py-3 px-4 text-sm font-black text-center border-gray-200 bg-white">
+                        <label for="ubicacion_latitud" class="block text-[10px] font-black text-gray-500 mb-2 uppercase tracking-wider">Latitud</label>
+                        <input type="text" id="ubicacion_latitud" name="ubicacion_latitud" inputmode="decimal" autocomplete="off" placeholder="Ej. 19.288500" class="input-tlalpan w-full rounded-xl py-3 px-4 text-sm font-black text-center border-gray-200 bg-white">
                     </div>
                     <div class="md:col-span-4">
-                        <label for="ubicacion_longitud" class="block text-[10px] font-black text-gray-500 mb-2 uppercase tracking-wider">Longitud <span class="text-red-500">*</span></label>
-                        <input type="text" id="ubicacion_longitud" name="ubicacion_longitud" required inputmode="decimal" autocomplete="off" placeholder="Ej. -99.167300" class="input-tlalpan w-full rounded-xl py-3 px-4 text-sm font-black text-center border-gray-200 bg-white">
+                        <label for="ubicacion_longitud" class="block text-[10px] font-black text-gray-500 mb-2 uppercase tracking-wider">Longitud</label>
+                        <input type="text" id="ubicacion_longitud" name="ubicacion_longitud" inputmode="decimal" autocomplete="off" placeholder="Ej. -99.167300" class="input-tlalpan w-full rounded-xl py-3 px-4 text-sm font-black text-center border-gray-200 bg-white">
                     </div>
                     <div class="md:col-span-4">
                         <div id="vut-estado-ubicacion" class="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3 text-center text-[10px] font-black uppercase tracking-wider text-gray-400">
-                            Punto pendiente de seleccionar
+                            Sin punto seleccionado (opcional)
                         </div>
                         <a id="vut-abrir-mapa" href="#" target="_blank" rel="noopener noreferrer" class="hidden mt-2 text-center text-[10px] font-black uppercase tracking-wider text-tlalpan-vino hover:underline">
                             Abrir punto en otra pestaña
@@ -1154,7 +1154,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input id="propietario_ape_materno" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-semibold border-gray-200">
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* RFC</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">RFC (opcional)</label>
                     <input id="propietario_rfc" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black uppercase border-gray-200">
                 </div>
             </div>
@@ -1190,7 +1190,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input id="interesado_ape_materno" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-semibold border-gray-200">
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* RFC</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">RFC (opcional)</label>
                     <input id="interesado_rfc" type="text" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black uppercase tracking-widest border-gray-200">
                 </div>
             </div>
@@ -1204,7 +1204,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                 <input type="text" id="moral_razon_social" placeholder="Razón Social" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-bold uppercase border-gray-200">
             </div>
             <div class="md:col-span-4">
-                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">* RFC</label>
+                <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">RFC (opcional)</label>
                 <input type="text" id="moral_rfc" placeholder="RFC" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm font-black uppercase tracking-widest border-gray-200">
             </div>
         </div>
@@ -1300,7 +1300,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                 : 'rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3 text-center text-[10px] font-black uppercase tracking-wider text-gray-400';
             estado.textContent = seleccionada
                 ? 'Punto seleccionado correctamente'
-                : 'Punto pendiente de seleccionar';
+                : 'Sin punto seleccionado (opcional)';
         }
 
         if (enlace) {
@@ -1370,6 +1370,10 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
         if (vutCoordenadasValidas(latitud, longitud)) {
             vutColocarPuntoMapa(latitud, longitud, true, true);
         } else {
+            if (vutMapaUbicacion && vutMarcadorUbicacion) {
+                vutMapaUbicacion.removeLayer(vutMarcadorUbicacion);
+                vutMarcadorUbicacion = null;
+            }
             vutActualizarEstadoUbicacion();
         }
     }
@@ -2849,6 +2853,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function vutEsRequerido(el) {
         if (!el || !vutCampoParticipa(el)) return false;
         if (el.type === 'hidden') return false;
+        const tipo = vutTipoCampo(el);
+        if (tipo === 'rfc') return false;
+        if (tipo === 'latitud' || tipo === 'longitud') {
+            const otraCoordenada = document.getElementById(tipo === 'latitud' ? 'ubicacion_longitud' : 'ubicacion_latitud');
+            return Boolean(otraCoordenada?.value.trim());
+        }
         if (el.id === 'predio_colonia' && document.getElementById('predio_colonia_nolista').value.trim()) return false;
         if (el.required) return true;
 
