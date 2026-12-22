@@ -427,7 +427,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
             <input id="interesado_telefono" name="interesado_telefono" type="tel" placeholder="Teléfono" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm">
         </div>
         <div class="md:col-span-2">
-            <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Correo electrónico</label>
+            <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Correo electrónico (opcional)</label>
             <input id="interesado_email" name="interesado_email" type="email" placeholder="correo@ejemplo.com" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm">
         </div>
     </div>
@@ -520,7 +520,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input type="tel" id="aut_telefono" name="autorizada_telefono" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                 </div>
                 <div class="md:col-span-2">
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">e-mail</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Correo electrónico (opcional)</label>
                     <input type="email" id="aut_email" name="autorizada_email" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                 </div>
             </div>
@@ -629,7 +629,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input type="tel" id="leg_telefono" name="legal_telefono" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                 </div>
                 <div class="md:col-span-4">
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">e-mail</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Correo electrónico (opcional)</label>
                     <input type="email" id="leg_email" name="legal_email" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                 </div>
                 <div class="md:col-span-5">
@@ -1164,7 +1164,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
                     <input id="propietario_telefono" type="tel" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">e-mail</label>
+                    <label class="block text-[10px] font-black text-gray-500 mb-1 uppercase tracking-wider">Correo electrónico (opcional)</label>
                     <input id="propietario_email" type="email" class="input-tlalpan w-full rounded-lg py-2 px-3 text-sm border-gray-200">
                 </div>
             </div>
@@ -1235,6 +1235,7 @@ $solicitudEdicionVUT = (isset($data['solicitud_edit']) && is_array($data['solici
     // 3. Variables de Control
     const catalogo = <?= json_encode($data['catalogo_json'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     window.VUT_EDIT_MODE = <?= $modoEdicionVUT ? 'true' : 'false' ?>;
+    const firmasDigitalesActivas = <?= json_encode(Ventanilla::firmasDigitalesActivas()) ?>;
     window.VUT_EDIT_ID = <?= (int)$idSolicitudEdicionVUT ?>;
     window.VUT_EDIT_DATA = <?= json_encode($solicitudEdicionVUT, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     const selMateria = document.getElementById('select-materia');
@@ -2462,6 +2463,9 @@ async function finalizarCaptura(event) {
 
     if (!confirm("¿Deseas finalizar la captura y generar el comprobante oficial?")) return;
 
+    const firmas = firmasDigitalesActivas ? await capturarFirmasVUT() : null;
+    if (firmasDigitalesActivas && !firmas) return;
+
     if (btn) {
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner"></span> Procesando...';
@@ -2496,9 +2500,7 @@ async function finalizarCaptura(event) {
                 .map(div => div.innerText.trim().toUpperCase()),
 
             observaciones: document.getElementById('observaciones')?.value.toUpperCase() || "",
-            firmas: firmas
-
-            
+            ...(firmas ? { firmas } : {})
         };
 
         console.log("🚀 Enviando Payload Estructurado:", payload);
@@ -2525,11 +2527,6 @@ async function finalizarCaptura(event) {
 
         if (!response.ok) {
             throw new Error(result.error || `Error en el servidor: ${response.status} ${response.statusText}`);
-        }
-        const firmas = await capturarFirmasVUT();
-
-        if (!firmas) {
-            return;
         }
         if (result.success) {
             const urlPdf = `index.php?route=ventanilla/generarComprobante&id=${result.id}`;
@@ -2854,7 +2851,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!el || !vutCampoParticipa(el)) return false;
         if (el.type === 'hidden') return false;
         const tipo = vutTipoCampo(el);
-        if (tipo === 'rfc') return false;
+        if (tipo === 'rfc' || tipo === 'email') return false;
         if (tipo === 'latitud' || tipo === 'longitud') {
             const otraCoordenada = document.getElementById(tipo === 'latitud' ? 'ubicacion_longitud' : 'ubicacion_latitud');
             return Boolean(otraCoordenada?.value.trim());
@@ -3159,6 +3156,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 el.placeholder = el.placeholder || '5 dígitos';
             } else if (tipo === 'email') {
                 el.type = 'email';
+                el.required = false;
                 el.maxLength = 150;
                 el.placeholder = el.placeholder || 'correo@ejemplo.com';
             } else if (tipo === 'rfc') {
@@ -3675,6 +3673,26 @@ document.addEventListener('DOMContentLoaded', () => {
         return resultado.value;
     }
 
+    async function resolverFirmasVUT() {
+        const previas = window.VUT_EDIT_DATA?.firmas;
+        if (window.VUT_EDIT_MODE && previas?.capturista?.imagen) {
+            const conservarFirmas = await vutConfirm({
+                icon: 'question',
+                title: 'Firmas digitales',
+                html: `
+                    <div style="text-align:left;">
+                        <p>Esta solicitud ya tiene firmas guardadas.</p>
+                        <p style="font-size:12px;color:#6b7280;">Puedes conservarlas o recapturarlas si el expediente lo requiere.</p>
+                    </div>
+                `,
+                confirmButtonText: 'Conservar firmas',
+                cancelButtonText: 'Recapturar firmas'
+            });
+            if (conservarFirmas) return previas;
+        }
+        return capturarFirmasVUT();
+    }
+
     async function finalizarCapturaVUT(event) {
         if (event) event.preventDefault();
 
@@ -3714,32 +3732,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!confirmado) return;
 
-        let firmas = null;
-
-        if (window.VUT_EDIT_MODE && window.VUT_EDIT_DATA && window.VUT_EDIT_DATA.firmas && window.VUT_EDIT_DATA.firmas.capturista && window.VUT_EDIT_DATA.firmas.capturista.imagen) {
-            const conservarFirmas = await vutConfirm({
-                icon: 'question',
-                title: 'Firmas digitales',
-                html: `
-                    <div style="text-align:left;">
-                        <p>Esta solicitud ya tiene firmas guardadas.</p>
-                        <p style="font-size:12px;color:#6b7280;">Puedes conservarlas o recapturarlas si el expediente lo requiere.</p>
-                    </div>
-                `,
-                confirmButtonText: 'Conservar firmas',
-                cancelButtonText: 'Recapturar firmas'
-            });
-
-            if (conservarFirmas) {
-                firmas = window.VUT_EDIT_DATA.firmas;
-            } else {
-                firmas = await capturarFirmasVUT();
-            }
-        } else {
-            firmas = await capturarFirmasVUT();
-        }
-
-        if (!firmas) return;
+        const firmas = firmasDigitalesActivas ? await resolverFirmasVUT() : null;
+        if (firmasDigitalesActivas && !firmas) return;
 
         if (btn) {
             btn.disabled = true;
@@ -3781,7 +3775,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 observaciones: (document.getElementById('observaciones')?.value || '').toUpperCase(),
 
-                firmas: firmas
+                ...(firmas ? { firmas } : {})
             };
 
             console.log('🚀 Enviando Payload Estructurado:', payload);

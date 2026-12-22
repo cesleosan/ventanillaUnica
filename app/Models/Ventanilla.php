@@ -9,6 +9,26 @@ class Ventanilla {
         $this->db = $db;
     }
 
+    // Reactivar con VUT_FIRMAS_DIGITALES=1 cuando esté disponible el digitalizador.
+    public static function firmasDigitalesActivas(): bool {
+        return getenv('VUT_FIRMAS_DIGITALES') === '1';
+    }
+
+    private function conservarFirmasPrevias(array &$data, ?string $payloadAnterior = null): void {
+        if (self::firmasDigitalesActivas()) {
+            return;
+        }
+
+        // Durante la pausa, ni una pestaña antigua ni una edición deben sustituir firmas.
+        $anterior = json_decode($payloadAnterior ?? '{}', true);
+        foreach (['firmas', 'FIRMAS', 'firma_recibido', 'FIRMA_RECIBIDO'] as $clave) {
+            unset($data[$clave]);
+            if (isset($anterior[$clave])) {
+                $data[$clave] = $anterior[$clave];
+            }
+        }
+    }
+
     /**
      * Busca el primer valor existente y no vacío dentro de varias llaves posibles.
      */
@@ -413,6 +433,7 @@ class Ventanilla {
             }
 
             $data = $this->normalizarPayloadTexto($data);
+            $this->conservarFirmasPrevias($data);
 
             $folio = "V-" . date('Ymd') . "-" . strtoupper(substr(uniqid(), -4));
 
@@ -1762,7 +1783,8 @@ class Ventanilla {
 
         $estadoAnterior = (string)($actual['estado_proceso'] ?? 'INGRESADO');
 
-        $requiereFirmaRecibido = ($estadoNuevo === 'AUTORIZADO');
+        $requiereFirmaRecibido = self::firmasDigitalesActivas() && $estadoNuevo === 'AUTORIZADO';
+        $firmaNuevaValida = false;
         $firmaImagen = '';
         $firmaNombre = '';
         $firmaFecha = date('Y-m-d H:i:s');
@@ -1832,7 +1854,7 @@ class Ventanilla {
                 $params[] = $observaciones;
             }
 
-            if ($requiereFirmaRecibido && preg_match('/^data:image\/(png|jpeg|jpg);base64,/i', $firmaImagen) === 1) {
+            if ($firmaNuevaValida) {
                 $sets[] = 'firma_recibido = ?';
                 $params[] = $firmaImagen;
 
@@ -1877,7 +1899,7 @@ class Ventanilla {
             if ($this->tableExists('historial_solicitud_estados')) {
                 $obsHistorial = $this->limpiar($observaciones);
 
-                if ($estadoNuevo === 'AUTORIZADO' && $firmaNombre !== '') {
+                if ($firmaNuevaValida) {
                     $obsHistorial = trim((string)$obsHistorial);
                     $obsHistorial .= ($obsHistorial !== '' ? ' | ' : '') . 'Firma de recibido capturada por: ' . $firmaNombre;
                 }
@@ -1901,7 +1923,7 @@ class Ventanilla {
                 'id' => $idSolicitud,
                 'estado_anterior' => $estadoAnterior,
                 'estado_nuevo' => $estadoNuevo,
-                'firma_recibido_guardada' => ($estadoNuevo === 'AUTORIZADO')
+                'firma_recibido_guardada' => $firmaNuevaValida
             ];
 
         } catch (\Throwable $e) {
@@ -1992,6 +2014,7 @@ class Ventanilla {
             }
 
             $data = $this->normalizarPayloadTexto($data);
+            $this->conservarFirmasPrevias($data, $actual['payload'] ?? null);
 
             if (!$this->db->inTransaction()) {
                 $this->db->beginTransaction();

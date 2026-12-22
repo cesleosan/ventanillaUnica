@@ -1475,10 +1475,11 @@ private function prepararDatosParaAcuse(array $registro): array
         ''
     ));
 
+    // El modelo entrega firma_recibido como arreglo incluso cuando no hay imagen.
     $datos['FIRMA_RECIBIDO'] = $this->valDesde(
         [$firmaRecibido, $registro, $datos],
-        ['imagen', 'FIRMA_RECIBIDO', 'firma_recibido'],
-        ''
+        ['imagen', 'FIRMA_RECIBIDO'],
+        is_string($registro['firma_recibido'] ?? null) ? trim($registro['firma_recibido']) : ''
     );
 
     $datos['FIRMA_RECIBIDO_NOMBRE'] = $this->valDesde(

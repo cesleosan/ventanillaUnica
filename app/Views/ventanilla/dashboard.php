@@ -995,6 +995,7 @@ $puedeEditar = !empty($data['puede_editar']);
         clientMode: false,
         estadoFiltro: '',
         puedeEditar: <?= $puedeEditar ? 'true' : 'false' ?>,
+        firmasDigitalesActivas: <?= json_encode(Ventanilla::firmasDigitalesActivas()) ?>,
         estados: <?= json_encode($estados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>
     };
 
@@ -1458,7 +1459,8 @@ $puedeEditar = !empty($data['puede_editar']);
             </option>
         `).join('');
 
-        const estadoRequiereFirmaRecibido = (estado) => String(estado || '').toUpperCase() === 'AUTORIZADO';
+        const estadoRequiereFirmaRecibido = (estado) =>
+            window.VUT_DASHBOARD.firmasDigitalesActivas && String(estado || '').toUpperCase() === 'AUTORIZADO';
         let firmaCanvas = null;
         let firmaCtx = null;
         let firmaDibujando = false;
@@ -1628,6 +1630,7 @@ $puedeEditar = !empty($data['puede_editar']);
             confirmButtonText: 'Guardar estado',
             cancelButtonText: 'Cancelar',
             didOpen: () => {
+                if (!window.VUT_DASHBOARD.firmasDigitalesActivas) return;
                 prepararCanvasFirmaRecibido();
                 actualizarBloqueFirmaRecibido();
 
@@ -1706,7 +1709,7 @@ $puedeEditar = !empty($data['puede_editar']);
             await Swal.fire(vutSwalConfig({
                 icon: 'success',
                 title: 'Estado actualizado',
-                text: res.value.firma_recibido
+                text: data.firma_recibido_guardada
                     ? 'El trámite fue autorizado y la firma de recibido fue anexada al acuse.'
                     : 'El trámite fue actualizado correctamente.',
                 confirmButtonText: 'Entendido'
