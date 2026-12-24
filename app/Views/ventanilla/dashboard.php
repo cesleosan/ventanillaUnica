@@ -918,7 +918,7 @@ $puedeEditar = !empty($data['puede_editar']);
                 </div>
 
                 <div class="vut-field">
-                    <label>Rango de fechas</label>
+                    <label>Fechas de ingreso</label>
                     <div class="vut-date-grid">
                         <input id="filtro-fecha-inicio" type="date" class="vut-control" title="Fecha inicial">
                         <input id="filtro-fecha-fin" type="date" class="vut-control" title="Fecha final">
@@ -950,6 +950,8 @@ $puedeEditar = !empty($data['puede_editar']);
             </div>
 
             <div class="vut-table-tools">
+                <button type="button" onclick="vutExportarExcel(this)" class="vut-btn vut-btn-primary"
+                    title="Descargar todas las páginas con los filtros actuales">Exportar Excel</button>
                 <button type="button" onclick="vutLimpiarFiltros()" class="vut-btn vut-btn-light">Limpiar filtros</button>
                 <button type="button" onclick="vutDashboardReload()" class="vut-btn vut-btn-light">Actualizar</button>
             </div>
@@ -1076,6 +1078,32 @@ $puedeEditar = !empty($data['puede_editar']);
         params.set('fecha_fin', document.getElementById('filtro-fecha-fin')?.value || '');
 
         return params.toString();
+    }
+
+    async function vutExportarExcel(btn) {
+        const params = new URLSearchParams(buildQueryParams());
+        params.set('route', 'ventanilla/exportarExcel');
+        params.delete('page');
+        params.delete('limit');
+        btn.disabled = true;
+        btn.textContent = 'Preparando Excel…';
+        try {
+            const respuesta = await fetch('index.php?' + params, { cache: 'no-store' });
+            if (!respuesta.ok || !respuesta.headers.get('Content-Type')?.includes('spreadsheetml.sheet')) {
+                const error = await respuesta.json().catch(() => ({}));
+                throw new Error(error.error || 'No se pudo descargar el Excel.');
+            }
+            const enlace = document.createElement('a');
+            enlace.href = URL.createObjectURL(await respuesta.blob());
+            enlace.download = 'Tramites-VUT.xlsx';
+            enlace.click();
+            setTimeout(() => URL.revokeObjectURL(enlace.href), 30000);
+        } catch (e) {
+            Swal.fire(vutSwalConfig({icon: 'error', title: 'Exportar Excel', text: e.message}));
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Exportar Excel';
+        }
     }
 
     function renderLoadingRows() {
@@ -1222,10 +1250,11 @@ $puedeEditar = !empty($data['puede_editar']);
             const prioridad = row.prioridad && row.prioridad !== 'NORMAL'
                 ? `<div class="vut-mini" style="color:#92400e;">PRIORIDAD: ${vutDashEsc(row.prioridad)}</div>`
                 : '';
-            const editarAction = window.VUT_DASHBOARD.puedeEditar
+            const editable = window.VUT_DASHBOARD.puedeEditar && Number(row.puede_editar) === 1;
+            const editarAction = editable
                 ? `<a class="vut-action" title="Editar / continuar captura" href="index.php?route=ventanilla/editar&id=${encodeURIComponent(id)}">✏️</a>`
                 : '';
-            const estadoAction = window.VUT_DASHBOARD.puedeEditar
+            const estadoAction = editable
                 ? `<button type="button" class="vut-action state" title="Cambiar estado" onclick="abrirCambioEstado(${id}, '${vutDashEsc(estado)}')">↺</button>`
                 : '';
 
@@ -1979,7 +2008,7 @@ $puedeEditar = !empty($data['puede_editar']);
             section('Firmas digitales', renderFirmas(firmas));
 
         const historialHtml = section('Historial de estados', renderHistorial(historial));
-        const accionesEdicion = window.VUT_DASHBOARD.puedeEditar
+        const accionesEdicion = window.VUT_DASHBOARD.puedeEditar && data.puede_editar
             ? `
                 <a class="vut-btn vut-btn-light" href="index.php?route=ventanilla/editar&id=${encodeURIComponent(data.id_solicitud || data.id || '')}" style="text-decoration:none;">
                     ✏️ Editar captura

@@ -1538,6 +1538,7 @@ $mostrarFirmaRecibido = (
 
 <div class="footer-note">
     ALCALDÍA TLALPAN · VENTANILLA ÚNICA DE TRÁMITES · ESTE DOCUMENTO ES UN ACUSE DE RECEPCIÓN.
+    <br><strong class="text-guinda" style="font-size:9px;">Teléfono de contacto: 5555734556</strong>
 </div>
 
 </div>

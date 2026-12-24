@@ -222,6 +222,34 @@ class Ventanilla {
         return $exists;
     }
 
+    protected function fechaIngresoVut(): DateTimeImmutable {
+        return new DateTimeImmutable('now', new DateTimeZone('America/Mexico_City'));
+    }
+
+    private function generarFolio(DateTimeImmutable $ingreso, string $materiaCatalogo): string {
+        $anio = (int)$ingreso->format('Y');
+        if ($anio < 2027) {
+            return 'V-' . $ingreso->format('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+        }
+
+        if (!preg_match('/^(\d{1,4})\s+/', trim($materiaCatalogo), $partes)) {
+            throw new RuntimeException('No se encontró la clave de materia. Vuelve a seleccionar el trámite del catálogo.');
+        }
+        $codigo = (int)$partes[1];
+        // La llave por año y código serializa las altas simultáneas. El rollback
+        // de la solicitud revierte también el avance de su consecutivo.
+        $avanzar = $this->db->prepare(
+            'INSERT INTO vut_folios_materia (anio, codigo_materia, ultimo) VALUES (?, ?, 1)
+             ON DUPLICATE KEY UPDATE ultimo = ultimo + 1'
+        );
+        $avanzar->execute([$anio, $codigo]);
+        $serie = $this->fetchOne(
+            'SELECT ultimo FROM vut_folios_materia WHERE anio = ? AND codigo_materia = ? FOR UPDATE',
+            [$anio, $codigo]
+        );
+        return sprintf('%d-%04d-%06d', $codigo, $anio, $serie['ultimo']);
+    }
+
     /**
      * Inserta un registro filtrando columnas inexistentes.
      * Ahora lanza errores reales para no ocultar fallas de BD.
@@ -435,7 +463,7 @@ class Ventanilla {
             $data = $this->normalizarPayloadTexto($data);
             $this->conservarFirmasPrevias($data);
 
-            $folio = "V-" . date('Ymd') . "-" . strtoupper(substr(uniqid(), -4));
+            $ingreso = $this->fechaIngresoVut();
 
             $payloadJson = json_encode(
                 $data,
@@ -516,6 +544,7 @@ class Ventanilla {
                 throw new \Exception("Tipo de representante inválido: " . $tipoRepresentante);
             }
 
+            $folio = $this->generarFolio($ingreso, (string)($data['tramite_detalles']['materia'] ?? ''));
             try {
                 $sqlSolicitud = "
                     INSERT INTO solicitudes (
@@ -1399,51 +1428,30 @@ class Ventanilla {
         return is_array($payload['auditoria'] ?? null) ? $payload['auditoria'] : [];
     }
 
-    /**
-     * Comprueba la propiedad del folio sin revelar sus datos al usuario solicitante.
-     */
-    public function solicitudPerteneceAUsuario(int $idSolicitud, int $usuarioId): bool {
-        if ($idSolicitud <= 0 || $usuarioId <= 0) {
-            return false;
-        }
+    // Mismo criterio de autoría en las acciones de la bandeja y en cada escritura.
+    private function condicionAutor(int $usuarioId): string {
+        if ($usuarioId <= 0) return '0 = 1';
 
-        $columnas = ['id_solicitud'];
-        $columnasPropietario = [];
-
+        $partes = [];
         foreach (['usuario_id', 'id_usuario', 'capturado_por_id', 'created_by'] as $columna) {
             if ($this->columnExists('solicitudes', $columna)) {
-                $columnas[] = "`{$columna}`";
-                $columnasPropietario[] = $columna;
+                $partes[] = "s.`{$columna}` = {$usuarioId}";
             }
         }
-
         if ($this->columnExists('solicitudes', 'payload')) {
-            $columnas[] = 'payload';
+            $partes[] = "CASE WHEN JSON_VALID(s.payload) THEN CAST(COALESCE(
+                NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.payload, '$.auditoria.capturado_por.id')), 'null'),
+                JSON_UNQUOTE(JSON_EXTRACT(s.payload, '$.meta_usuario.id'))
+            ) AS UNSIGNED) = {$usuarioId} ELSE 0 END";
         }
+        return $partes ? '(' . implode(' OR ', $partes) . ')' : '0 = 1';
+    }
 
-        $row = $this->fetchOne(
-            'SELECT ' . implode(', ', $columnas) . ' FROM solicitudes WHERE id_solicitud = ? LIMIT 1',
+    public function solicitudPerteneceAUsuario(int $idSolicitud, int $usuarioId): bool {
+        return (bool)$this->fetchOne(
+            'SELECT s.id_solicitud FROM solicitudes s WHERE s.id_solicitud = ? AND ' . $this->condicionAutor($usuarioId),
             [$idSolicitud]
         );
-
-        if (!$row) {
-            return false;
-        }
-
-        foreach ($columnasPropietario as $columna) {
-            if ((int)($row[$columna] ?? 0) === $usuarioId) {
-                return true;
-            }
-        }
-
-        $payload = json_decode((string)($row['payload'] ?? ''), true);
-        $capturadoPorId = (int)(
-            $payload['auditoria']['capturado_por']['id']
-            ?? $payload['meta_usuario']['id']
-            ?? 0
-        );
-
-        return $capturadoPorId === $usuarioId;
     }
 
 
@@ -1570,6 +1578,8 @@ class Ventanilla {
             }
 
             if ($joinInteresado) {
+                $searchParts[] = $this->dashboardTitularExpr(true) . ' LIKE ?';
+                $params[] = '%' . $q . '%';
                 $searchParts[] = 'di.nombres_o_razon_social LIKE ?';
                 $params[] = '%' . $q . '%';
                 $searchParts[] = 'di.apellido_paterno LIKE ?';
@@ -1604,38 +1614,18 @@ class Ventanilla {
         }
 
         if (!empty($filtros['solo_propias'])) {
-            $usuarioId = (int)($filtros['usuario_id'] ?? 0);
-            $ownerParts = [];
-
-            if ($usuarioId > 0) {
-                foreach (['usuario_id', 'id_usuario', 'capturado_por_id', 'created_by'] as $ownerColumn) {
-                    if ($this->columnExists('solicitudes', $ownerColumn)) {
-                        $ownerParts[] = "s.`{$ownerColumn}` = ?";
-                        $params[] = $usuarioId;
-                    }
-                }
-
-                if ($this->columnExists('solicitudes', 'payload')) {
-                    $ownerParts[] = "(
-                        JSON_VALID(s.payload)
-                        AND CAST(JSON_UNQUOTE(JSON_EXTRACT(s.payload, '$.auditoria.capturado_por.id')) AS UNSIGNED) = ?
-                    )";
-                    $params[] = $usuarioId;
-                }
-            }
-
-            $where[] = !empty($ownerParts) ? '(' . implode(' OR ', $ownerParts) . ')' : '1 = 0';
+            $where[] = $this->condicionAutor((int)($filtros['usuario_id'] ?? 0));
         }
 
         $fechaInicio = trim((string)($filtros['fecha_inicio'] ?? ''));
         if ($fechaInicio !== '' && $fechaExpr !== 'NULL') {
-            $where[] = "DATE({$fechaExpr}) >= ?";
+            $where[] = "{$fechaExpr} >= ?";
             $params[] = $fechaInicio;
         }
 
         $fechaFin = trim((string)($filtros['fecha_fin'] ?? ''));
         if ($fechaFin !== '' && $fechaExpr !== 'NULL') {
-            $where[] = "DATE({$fechaExpr}) <= ?";
+            $where[] = "{$fechaExpr} < DATE_ADD(?, INTERVAL 1 DAY)";
             $params[] = $fechaFin;
         }
 
@@ -1713,12 +1703,62 @@ class Ventanilla {
 
         $orderExpr = $fechaExpr !== 'NULL' ? $fechaExpr : 's.id_solicitud';
 
-        $sql = "SELECT\n                    s.id_solicitud,\n                    s.folio,\n                    {$fechaExpr} AS fecha_ingreso,\n                    s.materia,\n                    s.nombre_tramite,\n                    {$modalidadExpr} AS modalidad_texto,\n                    {$detalleExpr} AS detalle_texto,\n                    {$bifExpr} AS bifurcacion_clave,\n                    {$estadoExpr} AS estado_proceso,\n                    {$estatusExpr} AS estatus,\n                    {$prioridadExpr} AS prioridad,\n                    {$fechaEstadoExpr} AS fecha_estado,\n                    {$titularExpr} AS titular,\n                    {$rfcExpr} AS rfc,\n                    {$telefonoExpr} AS telefono,\n                    {$emailExpr} AS email\n                FROM solicitudes s\n                {$join}\n                {$where}\n                ORDER BY {$orderExpr} DESC, s.id_solicitud DESC\n                LIMIT {$limit} OFFSET {$offset}";
+        $editable = isset($filtros['editor_propio'])
+            ? $this->condicionAutor((int)$filtros['editor_propio'])
+            : (!empty($filtros['puede_editar']) ? '1' : '0');
+
+        $sql = "SELECT
+                    s.id_solicitud,
+                    CASE WHEN {$editable} THEN 1 ELSE 0 END AS puede_editar,
+                    s.folio,
+                    {$fechaExpr} AS fecha_ingreso,
+                    s.materia,
+                    s.nombre_tramite,
+                    {$modalidadExpr} AS modalidad_texto,
+                    {$detalleExpr} AS detalle_texto,
+                    {$bifExpr} AS bifurcacion_clave,
+                    {$estadoExpr} AS estado_proceso,
+                    {$estatusExpr} AS estatus,
+                    {$prioridadExpr} AS prioridad,
+                    {$fechaEstadoExpr} AS fecha_estado,
+                    {$titularExpr} AS titular,
+                    {$rfcExpr} AS rfc,
+                    {$telefonoExpr} AS telefono,
+                    {$emailExpr} AS email
+                FROM solicitudes s
+                {$join}
+                {$where}
+                ORDER BY {$orderExpr} DESC, s.id_solicitud DESC
+                LIMIT {$limit} OFFSET {$offset}";
 
         return [
             'total' => $total,
             'rows'  => $this->fetchAll($sql, $params)
         ];
+    }
+
+    // Un solo resultado ordenado, sin el límite de página ni datos de contacto.
+    public function filasReporte(array $filtros): Generator {
+        $params = [];
+        $where = $this->dashboardWhere($filtros, $params);
+        $conTitular = $this->tableExists('datos_interesado');
+        $join = $conTitular ? 'LEFT JOIN datos_interesado di ON di.id_solicitud = s.id_solicitud' : '';
+        $fecha = $this->dashboardFechaExpr();
+        $estado = $this->dashboardEstadoExpr();
+        $titular = $this->dashboardTitularExpr($conTitular);
+        $modalidad = $this->columnExists('solicitudes', 'modalidad_texto') ? 's.modalidad_texto' : "''";
+        $detalle = $this->columnExists('solicitudes', 'detalle_texto') ? 's.detalle_texto' : "''";
+        $stmt = $this->db->prepare("SELECT s.folio, {$fecha} AS ingreso, {$estado} AS estado,
+                s.materia, s.nombre_tramite, {$modalidad} AS modalidad, {$detalle} AS detalle,
+                {$titular} AS titular
+            FROM solicitudes s {$join} {$where}
+            ORDER BY ingreso DESC, s.id_solicitud DESC");
+        $stmt->execute($params);
+        $etiquetas = $this->etiquetasEstadosProceso();
+        while ($fila = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $fila['estado'] = $etiquetas[$fila['estado']] ?? $fila['estado'];
+            yield $fila;
+        }
     }
 
     /**
@@ -2015,6 +2055,15 @@ class Ventanilla {
 
             $data = $this->normalizarPayloadTexto($data);
             $this->conservarFirmasPrevias($data, $actual['payload'] ?? null);
+
+            // En un refrendo ya registrado se conserva el domicilio histórico no editable.
+            if (!empty($data['tramite_detalles']['sin_predio'])
+                && $actual['nombre_tramite'] === ($data['solicitud']['tramite'] ?? null)) {
+                $anterior = json_decode($actual['payload'] ?? '{}', true);
+                foreach (($anterior['especificos'] ?? []) as $campo => $valor) {
+                    if (stripos($campo, 'PREDIO_') === 0) $data['especificos'][$campo] = $valor;
+                }
+            }
 
             if (!$this->db->inTransaction()) {
                 $this->db->beginTransaction();

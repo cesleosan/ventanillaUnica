@@ -76,7 +76,7 @@ private $db;
     }
 
     private function puedeVerTodasLasSolicitudes(): bool {
-        return in_array($this->rolActualVut(), ['root', 'supervisor', 'consulta', 'admin', 'administrador'], true);
+        return in_array($this->rolActualVut(), ['root', 'supervisor', 'consulta', 'capturista', 'admin', 'administrador'], true);
     }
 
     private function puedeEditarSolicitudes(): bool {
@@ -105,12 +105,12 @@ private $db;
     }
 
     /**
-     * Restringe folios propios para capturistas y deja la vista global a perfiles autorizados.
+     * La consulta global de capturistas no concede edición ni cambios de estado ajenos.
      */
-    private function exigirAccesoSolicitud(int $idSolicitud, bool $json = false): void {
+    private function exigirAccesoSolicitud(int $idSolicitud, bool $json = false, bool $escritura = false): void {
         $usuario = $this->exigirUsuarioVut($json);
 
-        if ($this->puedeVerTodasLasSolicitudes()) {
+        if ($this->puedeVerTodasLasSolicitudes() && (!$escritura || $this->rolActualVut() !== 'capturista')) {
             return;
         }
 
@@ -125,13 +125,13 @@ private $db;
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode([
                 'success' => false,
-                'error' => 'No tienes permiso para consultar este folio.'
+                'error' => 'No tienes permiso para realizar esta acción en el folio.'
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             exit;
         }
 
         http_response_code(403);
-        die('No tienes permiso para consultar este folio.');
+        die('No tienes permiso para realizar esta acción en el folio.');
     }
     // Aquí simulamos la Base de Datos con la info de tu Word
     private function getCatalogoTramites() {
@@ -411,6 +411,7 @@ private $db;
                     'Comprobante de no adeudo al Fideicomiso del Mercado, en su caso, correspondiente al año en que se realiza la solicitud (tratándose de los Mercados Públicos en Auto Administración). (1 copia simple)'
                     ],
                     'detalles' => [
+                        'sin_predio' => true,
                         'observaciones' => 'Trámite mediante el cual la o el titular de la cédula de empadronamiento refrenda las causas que dieron origen al empadronamiento',
                         'costo' => 'Sin costo',
                         'materia' => '10 Mercados',
@@ -890,7 +891,10 @@ private $db;
  * Normaliza texto para comparar trámites del catálogo.
  */
 private function normalizarTextoCatalogo(string $value): string {
-    $value = trim($value);
+    $value = strtr(trim($value), [
+        'á'=>'a', 'é'=>'e', 'í'=>'i', 'ó'=>'o', 'ú'=>'u', 'ü'=>'u', 'ñ'=>'n',
+        'Á'=>'A', 'É'=>'E', 'Í'=>'I', 'Ó'=>'O', 'Ú'=>'U', 'Ü'=>'U', 'Ñ'=>'N'
+    ]);
     $value = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value);
     $value = $value === false ? '' : $value;
     $value = strtoupper($value);
@@ -986,9 +990,13 @@ private function enriquecerPayloadFechasEntrega(array $payload): array {
     $materia = (string)($solicitud['materia'] ?? '');
     $tramite = (string)($solicitud['tramite'] ?? '');
 
-    $detalles = $payload['tramite_detalles'] ?? [];
-    if (!is_array($detalles) || empty($detalles)) {
-        $detalles = $this->obtenerDetallesCatalogoTramite($materia, $tramite);
+    // La serie depende del trámite exacto (Obras tiene claves 5 y 13), nunca del navegador.
+    $detalles = $this->obtenerDetallesCatalogoTramite($materia, $tramite);
+    if (!empty($detalles['sin_predio'])) {
+        // Las pestañas abiertas antes del cambio aún pueden enviar el domicilio.
+        foreach (array_keys($payload['especificos'] ?? []) as $campo) {
+            if (stripos($campo, 'PREDIO_') === 0) unset($payload['especificos'][$campo]);
+        }
     }
 
     $plazo = trim((string)($detalles['tiempo'] ?? $solicitud['plazo_tramite'] ?? ''));
@@ -2014,7 +2022,7 @@ public function editar() {
             throw new \Exception('ID de solicitud inválido para edición.');
         }
 
-        $this->exigirAccesoSolicitud($idSolicitud, false);
+        $this->exigirAccesoSolicitud($idSolicitud, false, true);
 
         $modelo = new \Ventanilla($this->db);
 
@@ -2075,7 +2083,7 @@ public function actualizar() {
             throw new \Exception('ID de solicitud inválido para actualización.');
         }
 
-        $this->exigirAccesoSolicitud($idSolicitud, true);
+        $this->exigirAccesoSolicitud($idSolicitud, true, true);
 
         unset($payload['id_solicitud'], $payload['id']);
 
@@ -2160,9 +2168,57 @@ public function dashboard() {
     }
 }
 
-/**
- * Endpoint AJAX del dashboard.
- */
+private function filtrosBandeja(array $usuario): array {
+    $filtros = [];
+    foreach (['q', 'materia', 'tramite', 'estado', 'fecha_inicio', 'fecha_fin'] as $campo) {
+        if (!is_string($_GET[$campo] ?? '')) {
+            throw new InvalidArgumentException('Filtro no válido.');
+        }
+        $filtros[$campo] = trim($_GET[$campo] ?? '');
+    }
+    foreach (['fecha_inicio', 'fecha_fin'] as $campo) {
+        $fecha = $filtros[$campo];
+        if ($fecha !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $fecha, $p)
+            || !checkdate((int)$p[2], (int)$p[3], (int)$p[1]))) {
+            throw new InvalidArgumentException('Revisa las fechas del filtro.');
+        }
+    }
+    if ($filtros['fecha_fin'] !== '' && $filtros['fecha_inicio'] > $filtros['fecha_fin']) {
+        throw new InvalidArgumentException('La fecha inicial no puede ser posterior a la final.');
+    }
+    $filtros['estado'] = strtoupper($filtros['estado']);
+    if ($filtros['estado'] !== '' && !in_array($filtros['estado'], (new Ventanilla($this->db))->estadosProcesoPermitidos(), true)) {
+        throw new InvalidArgumentException('Estatus no válido.');
+    }
+    if (!$this->puedeVerTodasLasSolicitudes()) {
+        $filtros['solo_propias'] = true;
+        $filtros['usuario_id'] = (int)$usuario['id'];
+    }
+    if ($this->rolActualVut() === 'capturista') {
+        $filtros['editor_propio'] = (int)$usuario['id'];
+    }
+    $filtros['puede_editar'] = $this->puedeEditarSolicitudes();
+    return $filtros;
+}
+
+public function exportarExcel(): void {
+    $usuario = $this->exigirUsuarioVut(true);
+    try {
+        $filtros = $this->filtrosBandeja($usuario);
+        session_write_close();
+        require_once __DIR__ . '/../Libraries/ReporteVut.php';
+        $modelo = new Ventanilla($this->db);
+        ReporteVut::descargar($modelo->filasReporte($filtros));
+    } catch (Throwable $e) {
+        $filtroInvalido = $e instanceof InvalidArgumentException;
+        if (!$filtroInvalido) error_log('Error de exportación VUT: ' . $e->getMessage());
+        http_response_code($filtroInvalido ? 400 : 500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'error' => $filtroInvalido
+            ? $e->getMessage() : 'No se pudo generar el Excel. Revisa el registro del servidor.']);
+    }
+}
+
 public function dashboardData() {
     vut_iniciar_sesion();
 
@@ -2178,21 +2234,9 @@ public function dashboardData() {
             $limit = 25;
         }
 
-        $filtros = [
-            'q' => trim((string)($_GET['q'] ?? '')),
-            'materia' => trim((string)($_GET['materia'] ?? '')),
-            'tramite' => trim((string)($_GET['tramite'] ?? '')),
-            'estado' => trim((string)($_GET['estado'] ?? '')),
-            'fecha_inicio' => trim((string)($_GET['fecha_inicio'] ?? '')),
-            'fecha_fin' => trim((string)($_GET['fecha_fin'] ?? '')),
-            'limit' => $limit,
-            'offset' => ($page - 1) * $limit
-        ];
-
-        if (!$this->puedeVerTodasLasSolicitudes()) {
-            $filtros['solo_propias'] = true;
-            $filtros['usuario_id'] = (int)$usuario['id'];
-        }
+        $filtros = $this->filtrosBandeja($usuario);
+        $filtros['limit'] = $limit;
+        $filtros['offset'] = ($page - 1) * $limit;
 
         $lista = $modelo->listarSolicitudesDashboard($filtros);
         $resumen = $modelo->obtenerResumenDashboard($filtros);
@@ -2208,7 +2252,7 @@ public function dashboardData() {
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     } catch (\Throwable $e) {
-        http_response_code(500);
+        http_response_code($e instanceof InvalidArgumentException ? 400 : 500);
         error_log('ERROR EN VentanillaController::dashboardData(): ' . $e->getMessage());
 
         echo json_encode([
@@ -2250,7 +2294,7 @@ public function cambiarEstado() {
             throw new \Exception('ID de solicitud inválido.');
         }
 
-        $this->exigirAccesoSolicitud($idSolicitud, true);
+        $this->exigirAccesoSolicitud($idSolicitud, true, true);
 
         if ($estadoNuevo === '') {
             throw new \Exception('Selecciona un estado válido.');
@@ -2299,7 +2343,7 @@ public function detalle() {
     header('Content-Type: application/json; charset=utf-8');
 
     try {
-        $this->exigirUsuarioVut(true);
+        $usuario = $this->exigirUsuarioVut(true);
         $idSolicitud = (int)($_GET['id'] ?? $_GET['id_solicitud'] ?? 0);
 
         if ($idSolicitud <= 0) {
@@ -2320,6 +2364,10 @@ public function detalle() {
             return;
         }
 
+        $detalle['puede_editar'] = $this->puedeEditarSolicitudes() && (
+            $this->rolActualVut() !== 'capturista'
+            || $modelo->solicitudPerteneceAUsuario($idSolicitud, (int)$usuario['id'])
+        );
         echo json_encode([
             'success' => true,
             'data' => $detalle

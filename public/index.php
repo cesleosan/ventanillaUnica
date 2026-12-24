@@ -55,6 +55,11 @@ try {
             $controller->dashboardData();
             break;
 
+        case 'ventanilla/exportarExcel':
+            $controller = new VentanillaController();
+            $controller->exportarExcel();
+            break;
+
         case 'ventanilla/cambiarEstado':
             $controller = new VentanillaController();
             $controller->cambiarEstado();

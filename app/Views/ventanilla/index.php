@@ -1636,7 +1636,9 @@ function actualizarRequisitos() {
         tiposCaptura.push('servicios_legales');
     }
 
-    tiposCaptura.push('domicilio_predio');
+    if (!dataTramite.detalles?.sin_predio) {
+        tiposCaptura.push('domicilio_predio');
+    }
     if (tipo === 'predio') {
         tiposCaptura.push('propietario_predio');
     }
@@ -3938,6 +3940,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function vutRellenarDomicilioPredio(datos) {
+        if (!document.getElementById('vut-domicilio-predio')) return;
         const alcaldia = datos.PREDIO_ALCALDIA;
         const colonia = datos.PREDIO_COLONIA_NOMBRE || datos.PREDIO_COLONIA;
         const cp = datos.PREDIO_CODIGO_POSTAL || datos.PREDIO_CP;
